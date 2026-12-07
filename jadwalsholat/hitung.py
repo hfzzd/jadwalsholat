@@ -33,6 +33,10 @@ IMSAK_MENIT_SEBELUM_SUBUH = 10
 
 NAMA_WAKTU = ("imsak", "subuh", "terbit", "dzuhur", "ashar", "maghrib", "isya")
 
+# Waktu yang dihitung sebagai "sholat berikutnya": Imsak + 5 waktu sholat.
+# Terbit bukan waktu sholat, jadi tidak pernah menjadi "berikutnya".
+WAKTU_SHOLAT = ("imsak", "subuh", "dzuhur", "ashar", "maghrib", "isya")
+
 
 def _normalisasi_sudut(derajat):
     """Normalisasi sudut ke [0, 360)."""
@@ -167,3 +171,21 @@ def hitung(tanggal, lintang, bujur, zona_waktu=7.0):
 def format_waktu(waktu):
     """datetime.time -> 'HH:MM'."""
     return f"{waktu.hour:02d}:{waktu.minute:02d}"
+
+
+def sholat_berikutnya(jadwal, sekarang):
+    """Sholat berikutnya setelah jam ``sekarang``.
+
+    Args:
+        jadwal: dict hasil :func:`hitung`.
+        sekarang: datetime.time jam sekarang.
+
+    Returns:
+        (nama, waktu) sholat berikutnya (Imsak + 5 waktu sholat; Terbit
+        dilewati karena bukan waktu sholat), atau None bila semua waktu
+        hari ini sudah lewat.
+    """
+    for nama in WAKTU_SHOLAT:
+        if jadwal[nama] > sekarang:
+            return nama, jadwal[nama]
+    return None

@@ -12,10 +12,10 @@ Contoh:
 import argparse
 import json
 import sys
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from . import __version__
-from .hitung import NAMA_WAKTU, format_waktu, hitung
+from .hitung import NAMA_WAKTU, format_waktu, hitung, sholat_berikutnya
 from .kota import NAMA_ZONA, cari_kota, daftar_kota
 
 LABEL_WAKTU = {
@@ -97,12 +97,50 @@ def _buat_parser():
     return parser
 
 
-def _tampil_manusia(nama_lokasi, tanggal, zona, jadwal):
+def _format_hitung_mundur(menit):
+    """Selisih menit -> 'dalam 25 mnt' atau 'dalam 3 j 25 mnt'."""
+    if menit < 60:
+        return f"dalam {menit} mnt"
+    return f"dalam {menit // 60} j {menit % 60} mnt"
+
+
+def _berikutnya(tanggal, jadwal, lintang, bujur, zona, sekarang=None):
+    """(label, waktu, selisih_menit) sholat berikutnya, atau None.
+
+    Hanya untuk tanggal hari ini; bila ``tanggal`` bukan hari ini -> None.
+    Bila semua waktu hari ini sudah lewat, berikutnya adalah Subuh besok
+    (label 'Subuh besok', dihitung dari jadwal besok).
+    """
+    if tanggal != date.today():
+        return None
+    sekarang = sekarang or datetime.now().time()
+    hasil = sholat_berikutnya(jadwal, sekarang)
+    if hasil is not None:
+        nama, waktu = hasil
+        label = LABEL_WAKTU[nama]
+    else:
+        besok = hitung(tanggal + timedelta(days=1), lintang, bujur, zona)
+        waktu = besok["subuh"]
+        label = "Subuh besok"
+    menit = (waktu.hour * 60 + waktu.minute) - (
+        sekarang.hour * 60 + sekarang.minute
+    )
+    if menit < 0:
+        menit += 24 * 60
+    return label, waktu, menit
+
+
+def _tampil_manusia(nama_lokasi, tanggal, zona, jadwal, berikutnya=None):
     print(f"Jadwal sholat — {nama_lokasi}")
     print(f"{_tanggal_indonesia(tanggal)} ({NAMA_ZONA[zona]})")
     print()
     for nama in NAMA_WAKTU:
         print(f"{LABEL_WAKTU[nama]:<8} {format_waktu(jadwal[nama])}")
+    if berikutnya is not None:
+        label, waktu, menit = berikutnya
+        print()
+        print(f"Berikutnya: {label} {format_waktu(waktu)} "
+              f"({_format_hitung_mundur(menit)})")
 
 
 def _tampil_json(nama_lokasi, tanggal, zona, jadwal):
@@ -161,7 +199,8 @@ def main(argv=None):
     if args.json:
         _tampil_json(nama_lokasi, tanggal, zona, jadwal)
     else:
-        _tampil_manusia(nama_lokasi, tanggal, zona, jadwal)
+        berikutnya = _berikutnya(tanggal, jadwal, lintang, bujur, zona)
+        _tampil_manusia(nama_lokasi, tanggal, zona, jadwal, berikutnya)
     return 0
 
 
