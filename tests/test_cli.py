@@ -5,10 +5,16 @@ import re
 import subprocess
 import sys
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# "Hari ini" menurut CLI adalah tanggal di zona jadwal (WIB untuk Jakarta).
+ZONA_WIB = timezone(timedelta(hours=7))
+
+
+def hari_ini_wib():
+    return datetime.now(ZONA_WIB).date()
 
 POLA_BERIKUTNYA = re.compile(
     r"Berikutnya: (Imsak|Subuh|Dzuhur|Ashar|Maghrib|Isya)( besok)? "
@@ -34,7 +40,7 @@ class TestCliDasar(unittest.TestCase):
         self.assertEqual(hasil.returncode, 0)
         data = json.loads(hasil.stdout)
         self.assertEqual(data["kota"], "Jakarta")
-        self.assertEqual(data["tanggal"], date.today().isoformat())
+        self.assertEqual(data["tanggal"], hari_ini_wib().isoformat())
         self.assertEqual(data["zona"], "WIB")
         self.assertEqual(
             set(data["jadwal"]),
@@ -74,18 +80,18 @@ class TestCliDasar(unittest.TestCase):
 class TestCliBerikutnya(unittest.TestCase):
     def test_berikutnya_muncul_untuk_hari_ini(self):
         hasil = jalankan("--kota", "jakarta",
-                         "--tanggal", date.today().isoformat())
+                         "--tanggal", hari_ini_wib().isoformat())
         self.assertEqual(hasil.returncode, 0)
         cocok = POLA_BERIKUTNYA.search(hasil.stdout)
         self.assertIsNotNone(cocok, hasil.stdout)
 
     def test_berikutnya_tidak_muncul_untuk_tanggal_lain(self):
-        besok = date.today() + timedelta(days=1)
+        besok = hari_ini_wib() + timedelta(days=1)
         hasil = jalankan("--kota", "jakarta",
                          "--tanggal", besok.isoformat())
         self.assertEqual(hasil.returncode, 0)
         self.assertNotIn("Berikutnya:", hasil.stdout)
-        kemarin = date.today() - timedelta(days=1)
+        kemarin = hari_ini_wib() - timedelta(days=1)
         hasil = jalankan("--kota", "jakarta",
                          "--tanggal", kemarin.isoformat())
         self.assertEqual(hasil.returncode, 0)
@@ -101,26 +107,31 @@ class TestCliFormatHitungMundur(unittest.TestCase):
         self.assertEqual(_format_hitung_mundur(205), "dalam 3 j 25 mnt")
 
     def test_berikutnya_subuh_besok_bila_semua_lewat(self):
-        from datetime import time
         from jadwalsholat.cli import _berikutnya
         from jadwalsholat.hitung import hitung
-        tanggal = date.today()
+        tanggal = hari_ini_wib()
         jadwal = hitung(tanggal, -6.173, 106.819, 7.0)
+        larut = datetime(tanggal.year, tanggal.month, tanggal.day,
+                         23, 0, tzinfo=ZONA_WIB)
         label, waktu, menit = _berikutnya(
-            tanggal, jadwal, -6.173, 106.819, 7.0, sekarang=time(23, 0))
+            tanggal, jadwal, -6.173, 106.819, 7.0, sekarang=larut)
         self.assertEqual(label, "Subuh besok")
         besok = hitung(tanggal + timedelta(days=1), -6.173, 106.819, 7.0)
         self.assertEqual(waktu, besok["subuh"])
         self.assertGreater(menit, 60)
 
     def test_berikutnya_bukan_hari_ini_none(self):
-        from datetime import time
         from jadwalsholat.cli import _berikutnya
         from jadwalsholat.hitung import hitung
-        tanggal = date.today() + timedelta(days=1)
+        tanggal = hari_ini_wib() + timedelta(days=1)
         jadwal = hitung(tanggal, -6.173, 106.819, 7.0)
+        # "Sekarang" adalah hari ini (WIB), sementara tanggal yang diminta
+        # adalah besok -> bukan hari ini -> None.
+        hari_ini = hari_ini_wib()
+        pagi = datetime(hari_ini.year, hari_ini.month, hari_ini.day,
+                        10, 0, tzinfo=ZONA_WIB)
         self.assertIsNone(_berikutnya(
-            tanggal, jadwal, -6.173, 106.819, 7.0, sekarang=time(10, 0)))
+            tanggal, jadwal, -6.173, 106.819, 7.0, sekarang=pagi))
 
 
 if __name__ == "__main__":

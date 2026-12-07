@@ -12,7 +12,7 @@ Contoh:
 import argparse
 import json
 import sys
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from . import __version__
 from .hitung import NAMA_WAKTU, format_waktu, hitung, sholat_berikutnya
@@ -107,14 +107,18 @@ def _format_hitung_mundur(menit):
 def _berikutnya(tanggal, jadwal, lintang, bujur, zona, sekarang=None):
     """(label, waktu, selisih_menit) sholat berikutnya, atau None.
 
-    Hanya untuk tanggal hari ini; bila ``tanggal`` bukan hari ini -> None.
-    Bila semua waktu hari ini sudah lewat, berikutnya adalah Subuh besok
-    (label 'Subuh besok', dihitung dari jadwal besok).
+    Hanya untuk tanggal hari ini (dalam zona jadwal); bila ``tanggal``
+    bukan hari ini -> None. Bila semua waktu hari ini sudah lewat,
+    berikutnya adalah Subuh besok (label 'Subuh besok', dihitung dari
+    jadwal besok). ``sekarang`` (datetime, untuk test) harus berada
+    dalam zona yang sama dengan jadwal; bawaan: jam sekarang di zona itu.
     """
-    if tanggal != date.today():
+    if sekarang is None:
+        sekarang = datetime.now(timezone(timedelta(hours=zona)))
+    if tanggal != sekarang.date():
         return None
-    sekarang = sekarang or datetime.now().time()
-    hasil = sholat_berikutnya(jadwal, sekarang)
+    jam_sekarang = sekarang.time().replace(tzinfo=None)
+    hasil = sholat_berikutnya(jadwal, jam_sekarang)
     if hasil is not None:
         nama, waktu = hasil
         label = LABEL_WAKTU[nama]
@@ -123,7 +127,7 @@ def _berikutnya(tanggal, jadwal, lintang, bujur, zona, sekarang=None):
         waktu = besok["subuh"]
         label = "Subuh besok"
     menit = (waktu.hour * 60 + waktu.minute) - (
-        sekarang.hour * 60 + sekarang.minute
+        jam_sekarang.hour * 60 + jam_sekarang.minute
     )
     if menit < 0:
         menit += 24 * 60
@@ -164,8 +168,6 @@ def main(argv=None):
         print("Untuk kota lain, pakai --lintang dan --bujur sendiri.")
         return 0
 
-    tanggal = args.tanggal or date.today()
-
     if args.lintang is not None or args.bujur is not None:
         if args.lintang is None or args.bujur is None:
             print("Salah: --lintang dan --bujur harus dipakai berpasangan.",
@@ -189,6 +191,10 @@ def main(argv=None):
         nama, lintang, bujur, zona_kota = hasil
         zona = args.zona if args.zona is not None else zona_kota
         nama_lokasi = nama.title()
+
+    # "Hari ini" dalam zona jadwal, bukan jam lokal mesin (mesin bisa UTC).
+    tanggal = args.tanggal or datetime.now(
+        timezone(timedelta(hours=zona))).date()
 
     try:
         jadwal = hitung(tanggal, lintang, bujur, zona)
