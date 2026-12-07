@@ -25,12 +25,12 @@ class TestCariKota(unittest.TestCase):
         self.assertEqual(cari_kota("banda   aceh")[0], "banda aceh")
 
     def test_kota_tak_ada(self):
-        self.assertIsNone(cari_kota("bogor"))
+        self.assertIsNone(cari_kota("cikarang"))
         self.assertIsNone(cari_kota(""))
         self.assertIsNone(cari_kota("jakart"))
 
     def test_semua_kota_punya_zona_valid(self):
-        self.assertEqual(len(KOTA), 20)
+        self.assertEqual(len(KOTA), 40)
         for nama, (_, _, zona) in KOTA.items():
             with self.subTest(kota=nama):
                 self.assertIn(zona, (7.0, 8.0, 9.0))
@@ -43,9 +43,9 @@ class TestCariKota(unittest.TestCase):
 
 
 class TestDaftarKota(unittest.TestCase):
-    def test_dua_puluh_kota_terurut(self):
+    def test_empat_puluh_kota_terurut(self):
         kota = daftar_kota()
-        self.assertEqual(len(kota), 20)
+        self.assertEqual(len(kota), 40)
         self.assertEqual(kota, sorted(kota))
         self.assertIn("jakarta", kota)
         self.assertIn("jayapura", kota)

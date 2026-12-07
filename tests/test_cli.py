@@ -56,9 +56,9 @@ class TestCliDasar(unittest.TestCase):
         self.assertIn("Jayapura", hasil.stdout)
 
     def test_kota_tak_ada_exit_2(self):
-        hasil = jalankan("--kota", "bogor")
+        hasil = jalankan("--kota", "cikarang")
         self.assertEqual(hasil.returncode, 2)
-        self.assertIn("bogor", hasil.stderr)
+        self.assertIn("cikarang", hasil.stderr)
 
     def test_lintang_tanpa_bujur_exit_2(self):
         hasil = jalankan("--lintang", "-6.2")
