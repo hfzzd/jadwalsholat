@@ -4,12 +4,14 @@ Contoh:
     jadwalsholat                      # hari ini, Jakarta
     jadwalsholat --kota bandung
     jadwalsholat --kota makassar --tanggal 2026-12-25
+    jadwalsholat --kota jakarta --bulan 2026-12
     jadwalsholat --lintang -7.79 --bujur 110.36 --zona 7
     jadwalsholat --kota surabaya --json
     jadwalsholat --daftar-kota
 """
 
 import argparse
+import calendar
 import json
 import sys
 from datetime import date, datetime, timedelta, timezone
@@ -42,6 +44,21 @@ def _tanggal_indonesia(tanggal):
         f"{HARI[tanggal.weekday()]}, {tanggal.day} "
         f"{BULAN[tanggal.month - 1]} {tanggal.year}"
     )
+
+
+def _bulan_valid(teks):
+    """'YYYY-MM' -> (tahun, bulan); format lain ditolak."""
+    try:
+        tahun_teks, bulan_teks = teks.split("-")
+        if len(tahun_teks) != 4 or len(bulan_teks) != 2:
+            raise ValueError
+        tahun, bulan = int(tahun_teks), int(bulan_teks)
+        date(tahun, bulan, 1)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"bulan tidak valid: {teks} (pakai format YYYY-MM, mis. 2026-12)"
+        )
+    return tahun, bulan
 
 
 def _tanggal_valid(teks):
@@ -88,6 +105,8 @@ def _buat_parser():
                         help="zona waktu: WIB/WITA/WIT atau 7/8/9")
     parser.add_argument("--tanggal", type=_tanggal_valid, default=None,
                         help="tanggal YYYY-MM-DD (bawaan: hari ini)")
+    parser.add_argument("--bulan", type=_bulan_valid, default=None,
+                        help="jadwal sebulan: YYYY-MM (mis. 2026-12)")
     parser.add_argument("--json", action="store_true",
                         help="cetak hasil sebagai JSON")
     parser.add_argument("--daftar-kota", action="store_true",
@@ -156,6 +175,31 @@ def _tampil_json(nama_lokasi, tanggal, zona, jadwal):
     }, indent=2, ensure_ascii=False))
 
 
+def _tampil_bulan_manusia(nama_lokasi, tahun, bulan, zona, daftar):
+    print(f"Jadwal sholat sebulan — {nama_lokasi}")
+    print(f"{BULAN[bulan - 1]} {tahun} ({NAMA_ZONA[zona]})")
+    print()
+    print("Tgl  Imsak Subuh Terbit Dzuhur Ashar Maghrib  Isya")
+    for tanggal, jadwal in daftar:
+        waktu = " ".join(format_waktu(jadwal[nama]) for nama in NAMA_WAKTU)
+        print(f"{tanggal.day:>2}   {waktu}")
+
+
+def _tampil_bulan_json(nama_lokasi, tahun, bulan, zona, daftar):
+    print(json.dumps({
+        "kota": nama_lokasi,
+        "bulan": f"{tahun:04d}-{bulan:02d}",
+        "zona": NAMA_ZONA[zona],
+        "jadwal": [
+            {
+                "tanggal": tanggal.isoformat(),
+                **{nama: format_waktu(jadwal[nama]) for nama in NAMA_WAKTU},
+            }
+            for tanggal, jadwal in daftar
+        ],
+    }, indent=2, ensure_ascii=False))
+
+
 def main(argv=None):
     parser = _buat_parser()
     args = parser.parse_args(argv)
@@ -192,9 +236,32 @@ def main(argv=None):
         zona = args.zona if args.zona is not None else zona_kota
         nama_lokasi = nama.title()
 
+    if args.bulan is not None and args.tanggal is not None:
+        print("Salah: --bulan tidak boleh dipakai bersama --tanggal.",
+              file=sys.stderr)
+        return 2
+
     # "Hari ini" dalam zona jadwal, bukan jam lokal mesin (mesin bisa UTC).
     tanggal = args.tanggal or datetime.now(
         timezone(timedelta(hours=zona))).date()
+
+    if args.bulan is not None:
+        tahun, bulan = args.bulan
+        jumlah_hari = calendar.monthrange(tahun, bulan)[1]
+        try:
+            daftar = [
+                (date(tahun, bulan, hari),
+                 hitung(date(tahun, bulan, hari), lintang, bujur, zona))
+                for hari in range(1, jumlah_hari + 1)
+            ]
+        except ValueError as exc:
+            print(f"Salah: {exc}", file=sys.stderr)
+            return 2
+        if args.json:
+            _tampil_bulan_json(nama_lokasi, tahun, bulan, zona, daftar)
+        else:
+            _tampil_bulan_manusia(nama_lokasi, tahun, bulan, zona, daftar)
+        return 0
 
     try:
         jadwal = hitung(tanggal, lintang, bujur, zona)
