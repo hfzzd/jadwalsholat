@@ -41,6 +41,18 @@ class TestCariKota(unittest.TestCase):
         self.assertEqual(cari_kota("jayapura")[3], 9.0)
         self.assertEqual(cari_kota("medan")[3], 7.0)
 
+    def test_zona_kota_baru(self):
+        self.assertEqual(cari_kota("kupang")[3], 8.0)
+        self.assertEqual(cari_kota("mataram")[3], 8.0)
+        self.assertEqual(cari_kota("merauke")[3], 9.0)
+        self.assertEqual(cari_kota("ambon")[3], 9.0)
+        self.assertEqual(cari_kota("bogor")[3], 7.0)
+
+    def test_nama_dua_kata_kota_baru(self):
+        self.assertEqual(cari_kota("bandar lampung")[0], "bandar lampung")
+        self.assertEqual(cari_kota("BANDAR LAMPUNG")[0], "bandar lampung")
+        self.assertEqual(cari_kota("banda aceh")[0], "banda aceh")
+
 
 class TestDaftarKota(unittest.TestCase):
     def test_empat_puluh_kota_terurut(self):
