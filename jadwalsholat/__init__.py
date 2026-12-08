@@ -6,4 +6,4 @@ ikhtiyat 2 menit, Imsak 10 menit sebelum Subuh). Murni Python stdlib,
 tanpa internet.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
