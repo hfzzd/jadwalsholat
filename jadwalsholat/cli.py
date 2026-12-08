@@ -5,6 +5,8 @@ Contoh:
     jadwalsholat --kota bandung
     jadwalsholat --kota makassar --tanggal 2026-12-25
     jadwalsholat --kota jakarta --bulan 2026-12
+    jadwalsholat --ingatkan                  # pengingat bila sholat dekat
+    jadwalsholat --ingatkan --dalam 10       # jendela pengingat 10 menit
     jadwalsholat --lintang -7.79 --bujur 110.36 --zona 7
     jadwalsholat --kota surabaya --json
     jadwalsholat --daftar-kota
@@ -107,6 +109,11 @@ def _buat_parser():
                         help="tanggal YYYY-MM-DD (bawaan: hari ini)")
     parser.add_argument("--bulan", type=_bulan_valid, default=None,
                         help="jadwal sebulan: YYYY-MM (mis. 2026-12)")
+    parser.add_argument("--ingatkan", action="store_true",
+                        help="pengingat sholat berikutnya hari ini "
+                             "(exit 0 bila sudah dekat, 1 bila belum)")
+    parser.add_argument("--dalam", type=int, default=30,
+                        help="jendela pengingat dalam menit (bawaan: 30)")
     parser.add_argument("--json", action="store_true",
                         help="cetak hasil sebagai JSON")
     parser.add_argument("--daftar-kota", action="store_true",
@@ -151,6 +158,24 @@ def _berikutnya(tanggal, jadwal, lintang, bujur, zona, sekarang=None):
     if menit < 0:
         menit += 24 * 60
     return label, waktu, menit
+
+
+def _pengingat(tanggal, jadwal, lintang, bujur, zona, dalam, sekarang=None):
+    """(pesan, exit_code) pengingat sholat berikutnya hari ini.
+
+    Bila sholat berikutnya jatuh dalam ``dalam`` menit -> pesan pengingat
+    yang ramah dan exit 0; bila belum waktunya -> info sholat berikutnya
+    + hitung mundur dan exit 1. Bila semua waktu hari ini lewat, yang
+    diingatkan adalah Subuh besok (lihat :func:`_berikutnya`).
+    ``sekarang`` (datetime, untuk test) harus berada dalam zona jadwal.
+    """
+    label, waktu, menit = _berikutnya(
+        tanggal, jadwal, lintang, bujur, zona, sekarang=sekarang)
+    if menit <= dalam:
+        return (f"Pengingat: {label} {format_waktu(waktu)} "
+                f"({_format_hitung_mundur(menit)})"), 0
+    return (f"Berikutnya: {label} {format_waktu(waktu)} "
+            f"({_format_hitung_mundur(menit)})"), 1
 
 
 def _tampil_manusia(nama_lokasi, tanggal, zona, jadwal, berikutnya=None):
@@ -241,6 +266,14 @@ def main(argv=None):
               file=sys.stderr)
         return 2
 
+    if args.ingatkan and (args.tanggal is not None or args.bulan is not None):
+        print("Salah: --ingatkan hanya untuk hari ini, tidak boleh dipakai "
+              "bersama --tanggal/--bulan.", file=sys.stderr)
+        return 2
+    if args.dalam < 0:
+        print("Salah: --dalam tidak boleh negatif.", file=sys.stderr)
+        return 2
+
     # "Hari ini" dalam zona jadwal, bukan jam lokal mesin (mesin bisa UTC).
     tanggal = args.tanggal or datetime.now(
         timezone(timedelta(hours=zona))).date()
@@ -268,6 +301,12 @@ def main(argv=None):
     except ValueError as exc:
         print(f"Salah: {exc}", file=sys.stderr)
         return 2
+
+    if args.ingatkan:
+        pesan, kode = _pengingat(
+            tanggal, jadwal, lintang, bujur, zona, args.dalam)
+        print(pesan)
+        return kode
 
     if args.json:
         _tampil_json(nama_lokasi, tanggal, zona, jadwal)
